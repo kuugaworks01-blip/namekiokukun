@@ -37,6 +37,21 @@ button.p{background:var(--ac);border-color:var(--ac);color:#fff}
 .prev{aspect-ratio:16/9;border-radius:10px;border:1px solid var(--bd);background-color:#8a8a8a;background-image:linear-gradient(45deg,#777 25%,transparent 25%,transparent 75%,#777 75%),linear-gradient(45deg,#777 25%,transparent 25%,transparent 75%,#777 75%);background-size:20px 20px;background-position:0 0,10px 10px}
 .hint{font-size:12px;color:var(--mu);line-height:1.6;margin-top:10px}
 .chip{display:inline-block;border:1px solid var(--bd);border-radius:14px;padding:2px 8px;margin:2px;font-size:12px}.chip a{cursor:pointer;color:var(--mu)}
+.tab{display:inline-flex;gap:4px;align-items:center;border:1px solid var(--bd);border-radius:8px;padding:4px 8px;margin:2px;cursor:pointer;font-size:13px}.tab.act{border-color:var(--ac);background:var(--bg);font-weight:700}
+:is([data-sty=pop],[data-sty=box],[data-sty=stylish]) :is(.n,.h,.t){width:fit-content;margin-left:var(--ml);margin-right:var(--mr)}
+[data-sty=pop] .n{padding:.05em .7em;border-radius:.6em;font-weight:800;background:#ff4d8d;border:.08em solid #fff;box-shadow:.06em .08em 0 rgba(0,0,0,.35)}
+[data-sty=pop] .n:nth-child(4n+2){background:#2d9cff;transform:rotate(-1.2deg)}
+[data-sty=pop] .n:nth-child(4n+3){background:#f08a00;transform:rotate(1deg)}
+[data-sty=pop] .n:nth-child(4n){background:#2fb464;transform:rotate(-.8deg)}
+[data-sty=pop] .h{opacity:1;padding:.1em .8em;border-radius:999px;background:#222;border:.1em solid #fff;font-weight:800}
+[data-sty=pop] .t{padding:.1em .6em;border-radius:.4em;background:#222;border:.06em solid #ff4d8d}
+[data-sty=box] :is(.n,.h,.t){background:var(--bgc);padding:.1em .6em;border-radius:.25em}
+[data-sty=box] .h{opacity:1}
+[data-sty=stylish] .n{letter-spacing:.3em;font-weight:300}
+[data-sty=stylish] .t{letter-spacing:.35em;font-weight:300}
+[data-sty=stylish] .h{opacity:1;letter-spacing:.5em;font-weight:300;padding-bottom:.4em;border-bottom:1px solid currentColor}
+[data-sty=neon] :is(.n,.h,.t){text-shadow:0 0 .08em currentColor,0 0 .25em currentColor,0 0 .6em currentColor}
+[data-sty=neon] .h{opacity:1}
 .ok{color:var(--ac);font-size:12px;min-height:16px;margin-top:6px}
 </style>
 </head>
@@ -47,7 +62,7 @@ button.p{background:var(--ac);border-color:var(--ac);color:#fff}
 var KEY='creditroll.state.v1';
 var isDisplay=/[?&]display\b/.test(location.search)||location.hash==='#display';
 var ch=('BroadcastChannel' in window)?new BroadcastChannel('creditroll'):null;
-var DEF={title:'STAFF',text:'# 企画\n山田 太郎\n\n# 出演\n佐藤 花子\n鈴木 一郎\n\n# SPECIAL THANKS\n視聴者のみなさん',speed:80,size:56,gap:24,color:'#ffffff',hs:34,ts:90,hcol:'#ffffff',tcol:'#ffffff',font:'sans-serif',align:'center',outline:true,loop:true,play:true,rs:0,t:0,channel:'',chat:false,cmd:'!credit',on:{chat:true,cmd:true,sub:true,bits:true,raid:true,follow:false,rank:false},tg:{},rn:10};
+var DEF={title:'STAFF',text:'# 企画\n山田 太郎\n\n# 出演\n佐藤 花子\n鈴木 一郎\n\n# SPECIAL THANKS\n視聴者のみなさん',speed:80,size:56,gap:24,color:'#ffffff',hs:34,ts:90,sty:'none',bgc:'#000000',tabs:[{id:'t1',name:'タブ1',on:true}],ed:'t1',rt:'t1',hcol:'#ffffff',tcol:'#ffffff',font:'sans-serif',align:'center',outline:true,loop:true,play:true,rs:0,t:0,channel:'',chat:false,cmd:'!credit',on:{chat:true,cmd:true,sub:true,bits:true,raid:true,follow:false,rank:false},tg:{},rn:10};
 function load(){try{var s=JSON.parse(localStorage.getItem(KEY));return s?Object.assign({},DEF,s):null}catch(e){return null}}
 var H=new URLSearchParams(location.hash.slice(1)),OA=H.get('access_token');
 var TOPIC=(function(){var m=location.search.match(/[?&]r=([\w-]+)/),q=m?m[1]:H.get('state');if(q&&/^[\w-]+$/.test(q))return q;var rnd='cr-'+Math.random().toString(36).slice(2,12)+Math.random().toString(36).slice(2,8);try{var t=localStorage.getItem('creditroll.topic');if(!t){t=rnd;localStorage.setItem('creditroll.topic',t)}return t}catch(e){return rnd}})();
@@ -55,14 +70,15 @@ var RELAY='https://ntfy.sh/'+TOPIC,pushTimer=null,onStatus=function(){};
 function push(s){
   clearTimeout(pushTimer);
   pushTimer=setTimeout(function(){
-    var b=JSON.stringify(s);
+    var c=Object.assign({},s);delete c.title;delete c.text;var b=JSON.stringify(c);
     if(new Blob([b]).size>3900){onStatus('文字数が多すぎて送信できません（日本語で約1,200文字まで）',1);return}
     fetch(RELAY,{method:'POST',body:b}).then(function(r){onStatus(r.ok?'送信OK '+new Date().toLocaleTimeString():'送信失敗 ('+r.status+')',!r.ok)}).catch(function(){onStatus('送信失敗：ネット接続を確認してください',1)});
   },250);
 }
 function save(s){s.t=Date.now();try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}if(ch)ch.postMessage(s);push(s)}
 
-function Roll(box){
+function rgba(h,a){var n=parseInt((h||'#000000').slice(1),16);return'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a+')'}
+function Roll(box,onEnd){
   var col=document.createElement('div');col.className='col';box.appendChild(col);
   var xr=[],s=null,y=0,h=0,tok=null,last=performance.now();
   function add(c,t){var d=document.createElement('div');d.className=c;d.textContent=t;col.appendChild(d)}
@@ -92,7 +108,7 @@ function Roll(box){
     s=ns;
     var st=box.style;
     st.setProperty('--c',s.color);st.setProperty('--f',s.font);st.setProperty('--al',s.align);
-    st.setProperty('--sz',s.size);st.setProperty('--hs',s.hs);st.setProperty('--ts',s.ts);st.setProperty('--hc',s.hcol);st.setProperty('--tc',s.tcol);st.setProperty('--gap',s.gap);
+    box.setAttribute('data-sty',s.sty||'none');st.setProperty('--ml',s.align==='left'?'0':'auto');st.setProperty('--mr',s.align==='right'?'0':'auto');st.setProperty('--bgc',rgba(s.bgc,.7));st.setProperty('--sz',s.size);st.setProperty('--hs',s.hs);st.setProperty('--ts',s.ts);st.setProperty('--hc',s.hcol);st.setProperty('--tc',s.tcol);st.setProperty('--gap',s.gap);
     st.setProperty('--sh',s.outline?'0 0 4px #000,0 0 8px #000,2px 2px 6px rgba(0,0,0,.8)':'none');
     col.style.cssText='';
     build();
@@ -106,7 +122,7 @@ function Roll(box){
       h=col.offsetHeight;
       if(s.play){
         y-=s.speed*u*dt;
-        if(y+h<0){y=s.loop?H:-h-1}
+        if(y+h<0){if(!(onEnd&&onEnd()))y=s.loop?H:-h-1}
       }
       col.style.transform='translateY('+y+'px)';
     }
@@ -121,20 +137,33 @@ var app=document.getElementById('app');
 if(isDisplay){
   document.body.className='display';
   var stage=document.createElement('div');stage.className='stage';app.appendChild(stage);
-  var roll=Roll(stage),cur=load()||DEF;roll.apply(cur);
-  function recv(s){if(s&&s.t>=cur.t&&JSON.stringify(s)!==JSON.stringify(cur)){cur=Object.assign({},DEF,s);roll.apply(cur)}}
+  function norm(s){var c=Object.assign({},DEF,s);delete c.title;delete c.text;return c}
+  var cur=norm(load()),pg={},xd=[],curId=null,roll=Roll(stage,function(){return nextTab()});
+  function ids(){return(cur.tabs||[]).filter(function(t){var p=pg[t.id];return t.on&&p&&(p.title+p.text).trim()}).map(function(t){return t.id})}
+  function show(){
+    var L=ids(),p=null;
+    if(L.length){if(L.indexOf(curId)<0)curId=L[0];p=pg[curId]}
+    roll.apply(Object.assign({},cur,{title:p?p.title:'',text:p?p.text:'',rs:cur.rs+':'+curId}));
+    roll.setX(curId===cur.rt?xd:[]);
+  }
+  function nextTab(){var L=ids();if(L.length<2)return false;var i=L.indexOf(curId)+1;if(i>=L.length){if(!cur.loop)return false;i=0}curId=L[i];show();return true}
+  show();
+  function recv(s){if(!s)return;var c=norm(s);if(c.t>=cur.t&&JSON.stringify(c)!==JSON.stringify(cur)){if(c.rs!==cur.rs)curId=null;cur=c;show()}}
   if(ch)ch.onmessage=function(e){recv(e.data)};
   window.addEventListener('storage',function(e){if(e.key===KEY)recv(load())});
   setInterval(function(){recv(load())},1000);
   function listen(tp,fn){try{var es=new EventSource('https://ntfy.sh/'+tp+'/sse?since=all');es.onmessage=function(e){try{var m=JSON.parse(e.data);if(m.event==='message')fn(JSON.parse(m.message))}catch(x){}}}catch(e){}}
   listen(TOPIC,recv);
-  var xt0=0;listen(TOPIC+'-x',function(m){if(m&&m.t>=xt0){xt0=m.t;roll.setX(m.x)}});
+  listen(TOPIC+'-p',function(m){if(m&&m.id&&(!pg[m.id]||m.t>=pg[m.id].t)){pg[m.id]=m;show()}});
+  var xt0=0;listen(TOPIC+'-x',function(m){if(m&&m.t>=xt0){xt0=m.t;xd=Array.isArray(m.x)?m.x:[];roll.setX(curId===cur.rt?xd:[])}});
 }else{
   var s=load()||Object.assign({},DEF);
   var base=location.href.split(/[?#]/)[0];
   app.innerHTML=
   '<div class="wrap">'+
   '<div class="card"><h1>エンドロールメーカー</h1><p class="sub">名前を入力すると、背景透過のエンドロールがリアルタイムで流れます。</p>'+
+  '<label>表示タブ（✓を入れたタブが、OBSで順番に流れます）</label><div id="tabs"></div>'+
+  '<div class="row" style="margin-top:6px"><input type="text" id="tn" placeholder="選択中のタブ名"><button id="tl">◀</button><button id="tr">▶</button><button id="tadd">＋追加</button><button id="tdel">削除</button></div>'+
   '<label>タイトル（空欄で非表示）</label><input type="text" id="title">'+
   '<label>名前リスト（1行に1名／空行で間隔／「# 」で始まる行は見出し）</label><textarea id="text"></textarea>'+
   '<div class="row" style="margin-top:12px"><button class="p" id="play"></button><button id="restart">最初から</button></div></div>'+
@@ -145,6 +174,7 @@ if(isDisplay){
   '<div class="row"><div><label>名前の色</label><input type="color" id="color"></div><div><label>見出しの色</label><input type="color" id="hcol"></div><div><label>タイトルの色</label><input type="color" id="tcol"></div>'+
   '<div><label>配置</label><select id="align"><option value="center">中央</option><option value="left">左</option><option value="right">右</option></select></div>'+
   '<div><label>フォント</label><select id="font"><option value="sans-serif">ゴシック</option><option value="serif">明朝</option><option value="monospace">等幅</option><option value="cursive">手書き風</option></select></div></div>'+
+  '<div class="row"><div><label>表示スタイル</label><select id="sty"><option value="none">シンプル</option><option value="pop">ポップ（色付き背景）</option><option value="box">ラベル（背景ボックス）</option><option value="stylish">おしゃれ（細字・字間広め）</option><option value="neon">ネオン</option></select></div><div><label>ラベル背景色</label><input type="color" id="bgc"></div></div>'+
   '<div class="row" style="margin-top:10px"><label style="margin:0"><input type="checkbox" id="outline"> 縁取り（影）</label><label style="margin:0"><input type="checkbox" id="loop"> ループ再生</label></div></div>'+
   '<div class="card" style="margin-top:16px"><h2>OBS用URL</h2>'+
   '<label>① 表示用（OBSのブラウザソースに貼る）</label><input type="text" id="url" readonly>'+
@@ -155,20 +185,20 @@ if(isDisplay){
   '<div class="hint">編集内容はインターネット経由（ntfy.sh）で表示側に届きます。URL末尾の ?r=… は他人に推測されにくい合言葉です。共有しないでください。</div></div>'+
   '<div class="card" style="margin-top:16px"><h2>Twitch連携</h2>'+
   '<label>チャンネル名</label><div class="row"><input type="text" id="ch" placeholder="your_channel"><label style="margin:0;flex:none"><input type="checkbox" id="chon"> 接続する</label></div><div class="ok" id="cs"></div>'+
-  '<label>名簿に入れる対象と、追加先の見出し（#）</label><div id="srcs"></div><label>ランキングの表示人数</label><input type="number" id="rn" min="1" max="50">'+
+  '<label>名簿に入れる対象と、追加先の見出し（#）</label><div id="srcs"></div><label>名簿を表示するタブ</label><select id="rt"></select><label>ランキングの表示人数</label><input type="number" id="rn" min="1" max="50">'+
   '<label>参加コマンド（例：!credit 表示したい名前）</label><input type="text" id="cmd">'+
   '<label>フォロー取得用 Client ID（フォローを使う場合のみ）</label><input type="text" id="cid">'+
   '<label>Twitchアプリに登録するOAuthリダイレクトURL</label><input type="text" id="ru" readonly>'+
   '<div class="row" style="margin-top:8px"><button id="login">Twitchでログイン（フォロー用）</button></div><div class="ok" id="fs"></div>'+
   '<h2 style="margin-top:14px">集まった名簿（×で削除）</h2><div id="ros"></div><div class="row" style="margin-top:8px"><button id="clr">名簿を全消去</button></div>'+
-  '<div class="hint">・チャット／サブスク／Bits／レイドはログイン不要で、チャンネル名だけで読み取れます。<br>・名簿は操作画面が集めて表示側に送ります。操作画面は1か所だけ開いておいてください。<br>・追加先は「# 見出し」の一覧から選べます（その見出しのグループの最後に追加。見出しが見つからない場合は末尾に新しい見出しを作ります）。<br>・コメントランキングは発言回数の多い順です。<br>・×で消した人は、以降追加されません（荒らし対策）。<br>・フォローだけはTwitchログイン（配信者本人）が必要で、ログインは数時間で切れます。</div></div>'+
+  '<div class="hint">・チャット／サブスク／Bits／レイドはログイン不要で、チャンネル名だけで読み取れます。<br>・名簿は操作画面が集めて表示側に送ります。操作画面は1か所だけ開いておいてください。<br>・追加先は「# 見出し」の一覧から選べます（その見出しのグループの最後に追加。見出しが見つからない場合は末尾に新しい見出しを作ります）。<br>・コメントランキングは発言回数の多い順です。<br>・名簿は「名簿を表示するタブ」に選んだタブにだけ出ます。<br>・×で消した人は、以降追加されません（荒らし対策）。<br>・フォローだけはTwitchログイン（配信者本人）が必要で、ログインは数時間で切れます。</div></div>'+
   '</div></div>';
   var $=function(i){return document.getElementById(i)};
   var pv=Roll($('pv'));
   function paint(){
     $('title').value=s.title;$('text').value=s.text;
     ['speed','size','gap','hs','ts'].forEach(function(k){$(k).value=s[k]});
-    $('color').value=s.color;$('hcol').value=s.hcol;$('tcol').value=s.tcol;$('align').value=s.align;$('font').value=s.font;
+    $('color').value=s.color;$('sty').value=s.sty;$('bgc').value=s.bgc;$('hcol').value=s.hcol;$('tcol').value=s.tcol;$('align').value=s.align;$('font').value=s.font;
     $('outline').checked=s.outline;$('loop').checked=s.loop;
     labels();$('play').textContent=s.play?'一時停止':'再生';
   }
@@ -177,10 +207,10 @@ if(isDisplay){
   paint();pv.apply(s);save(s);
   $('url').value=base+'?display&r='+TOPIC;$('url2').value=base+'?r='+TOPIC;
   onStatus=function(t,bad){var e=$('st');e.textContent=t;e.style.color=bad?'#d33':''};push(s);
-  $('title').oninput=function(){s.title=this.value;commit()};
-  $('text').oninput=function(){s.text=this.value;commit();fillT()};
+  $('title').oninput=function(){s.title=this.value;commit();savePg()};
+  $('text').oninput=function(){s.text=this.value;commit();savePg();fillT()};
   ['speed','size','gap','hs','ts'].forEach(function(k){$(k).oninput=function(){s[k]=+this.value;commit()}});
-  ['color','hcol','tcol','align','font'].forEach(function(k){$(k).oninput=function(){s[k]=this.value;commit()}});
+  ['color','hcol','tcol','sty','bgc','align','font'].forEach(function(k){$(k).oninput=function(){s[k]=this.value;commit()}});
   $('outline').onchange=function(){s.outline=this.checked;commit()};
   $('loop').onchange=function(){s.loop=this.checked;commit()};
   $('play').onclick=function(){s.play=!s.play;commit()};
@@ -244,7 +274,7 @@ if(isDisplay){
     });
     $('ros').innerHTML=h||'<div class="hint">まだ誰もいません</div>';
   }
-  function flushR(){xt=null;sj(RK,R);paintR();pv.setX(secs());pushX()}
+  function flushR(){xt=null;sj(RK,R);paintR();px();pushX()}
   function rosterChanged(slow){
     if(slow){if(!xt)xt=setTimeout(flushR,6000);return}
     clearTimeout(xt);xt=setTimeout(flushR,300);
@@ -334,12 +364,57 @@ if(isDisplay){
     location.href='https://id.twitch.tv/oauth2/authorize?client_id='+encodeURIComponent(tw.cid)+'&redirect_uri='+encodeURIComponent(base)+'&response_type=token&scope='+encodeURIComponent('moderator:read:followers')+'&state='+TOPIC+'&force_verify=true';
   };
 
+  /* tabs */
+  var PK='creditroll.pages.v1',P=lj(PK),pt={},da=0;
+  s.tabs=JSON.parse(JSON.stringify(s.tabs||DEF.tabs));
+  if(!s.tabs.some(function(q){return q.id===s.ed}))s.ed=s.tabs[0].id;
+  if(!s.tabs.some(function(q){return q.id===s.rt}))s.rt=s.tabs[0].id;
+  if(!P[s.ed])P[s.ed]={title:s.title,text:s.text};
+  s.tabs.forEach(function(q){if(!P[q.id])P[q.id]={title:'',text:''}});
+  function ct(){return s.tabs.filter(function(q){return q.id===s.ed})[0]}
+  function px(){pv.setX(s.ed===s.rt?secs():[])}
+  function pushPage(id){
+    clearTimeout(pt[id]);
+    pt[id]=setTimeout(function(){
+      var b=JSON.stringify({t:Date.now(),id:id,title:P[id].title,text:P[id].text});
+      if(new Blob([b]).size>3900){onStatus('このタブは文字数が多すぎて送信できません（日本語で約1,200文字まで）',1);return}
+      fetch(RELAY+'-p',{method:'POST',body:b}).then(function(r){onStatus(r.ok?'送信OK '+new Date().toLocaleTimeString():'送信失敗 ('+r.status+')',!r.ok)}).catch(function(){onStatus('送信失敗：ネット接続を確認してください',1)});
+    },250);
+  }
+  function savePg(){P[s.ed]={title:s.title,text:s.text};sj(PK,P);pushPage(s.ed)}
+  function drawTabs(){
+    $('tabs').innerHTML=s.tabs.map(function(q,i){return'<span class="tab'+(q.id===s.ed?' act':'')+'" data-id="'+q.id+'"><input type="checkbox" data-i="'+i+'"'+(q.on?' checked':'')+'> '+esc(q.name||'無題')+'</span>'}).join('');
+    $('tn').value=ct().name;
+    var r=$('rt');r.textContent='';
+    s.tabs.forEach(function(q){var o=document.createElement('option');o.value=q.id;o.textContent=q.name||'無題';r.appendChild(o)});
+    r.value=s.rt;
+  }
+  function sw(id){
+    s.ed=id;s.title=P[id].title;s.text=P[id].text;
+    $('title').value=s.title;$('text').value=s.text;hk=null;fillT();drawTabs();px();commit();
+  }
+  function mv(d){var i=s.tabs.indexOf(ct()),j=i+d;if(j<0||j>=s.tabs.length)return;var x=s.tabs[i];s.tabs[i]=s.tabs[j];s.tabs[j]=x;drawTabs();commit()}
+  $('tabs').onclick=function(e){var el=e.target.closest('.tab');if(!el||e.target.type==='checkbox')return;sw(el.dataset.id)};
+  $('tabs').onchange=function(e){var i=e.target.dataset.i;if(i==null)return;s.tabs[i].on=e.target.checked;commit()};
+  $('tn').oninput=function(){ct().name=this.value;drawTabs();commit()};
+  $('tl').onclick=function(){mv(-1)};$('tr').onclick=function(){mv(1)};
+  $('tadd').onclick=function(){var id='t'+Date.now().toString(36);s.tabs.push({id:id,name:'タブ'+(s.tabs.length+1),on:true});P[id]={title:'',text:''};sj(PK,P);sw(id)};
+  $('tdel').onclick=function(){
+    var b=this;if(s.tabs.length<2)return;
+    if(!da){da=1;b.textContent='もう一度押すと削除';setTimeout(function(){da=0;b.textContent='削除'},3000);return}
+    da=0;b.textContent='削除';
+    var i=s.tabs.indexOf(ct());s.tabs.splice(i,1);delete P[s.ed];sj(PK,P);
+    if(s.rt===s.ed)s.rt=s.tabs[0].id;
+    sw(s.tabs[Math.min(i,s.tabs.length-1)].id);
+  };
+  $('rt').onchange=function(){s.rt=this.value;hk=null;fillT();px();commit()};
+
   /* UI init */
   $('srcs').innerHTML=SEC.map(function(x){return'<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><label style="display:inline-flex;gap:4px;margin:0;align-items:center;flex:none;min-width:150px"><input type="checkbox" data-k="'+x[0]+'"'+(s.on[x[0]]?' checked':'')+'>'+x[1]+'</label><select data-t="'+x[0]+'" style="flex:1;min-width:0"></select></div>'}).join('');
   var hk=null;
   function fillT(){
     var H2=[];
-    s.text.split('\n').forEach(function(l){l=l.trim();if(l.indexOf('# ')===0&&H2.indexOf(l.slice(2))<0)H2.push(l.slice(2))});
+    ((s.ed===s.rt?s.text:(P[s.rt]||{}).text)||'').split('\n').forEach(function(l){l=l.trim();if(l.indexOf('# ')===0&&H2.indexOf(l.slice(2))<0)H2.push(l.slice(2))});
     var key=H2.join('\n');if(key===hk)return;hk=key;
     [].forEach.call(document.querySelectorAll('[data-t]'),function(sel){
       var v=s.tg[sel.dataset.t]||'';sel.textContent='';
@@ -358,7 +433,8 @@ if(isDisplay){
   $('chon').onchange=function(){s.chat=this.checked;commit();chat()};
   $('cmd').oninput=function(){s.cmd=this.value;commit()};
   $('rn').value=s.rn;$('rn').oninput=function(){s.rn=Math.max(1,Math.min(50,+this.value||10));commit();rosterChanged()};
-  fillT();paintR();pv.setX(secs());pushX();chat();
+  drawTabs();fillT();paintR();px();pushX();chat();
+  Object.keys(P).forEach(function(id){if(s.tabs.some(function(q){return q.id===id})&&(P[id].title+P[id].text).trim())pushPage(id)});
   if(OA&&tw.cid){
     tw.tok=OA;sj(TK,tw);history.replaceState(null,'',base+'?r='+TOPIC);
     fetch('https://api.twitch.tv/helix/users',{headers:{'Client-Id':tw.cid,'Authorization':'Bearer '+OA}}).then(function(r){return r.json()}).then(function(d){
