@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>エンドロールメーカー</title>
+<style>
+:root{--bg:#f6f5f2;--panel:#fff;--tx:#1c1c1a;--mu:#6b6a66;--bd:#ddd9d0;--ac:#2f6fed}
+@media (prefers-color-scheme:dark){:root{--bg:#161614;--panel:#222220;--tx:#f0eee8;--mu:#9a978f;--bd:#3a3935;--ac:#6b9bff}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--tx)}
+/* ---- roll ---- */
+.stage{position:relative;overflow:hidden;width:100%;height:100%}
+.col{position:absolute;left:0;right:0;top:0;padding:0 8%;text-align:var(--al,center);color:var(--c,#fff);font-family:var(--f,sans-serif);text-shadow:var(--sh,none);will-change:transform}
+.col div{overflow-wrap:anywhere}
+.n{font-size:calc(var(--sz)*var(--u)*1px);line-height:1.3;margin-bottom:calc(var(--gap)*var(--u)*1px)}
+.h{font-size:calc(var(--sz)*var(--u)*.6px);opacity:.75;letter-spacing:.15em;margin:calc(var(--gap)*var(--u)*1.6px) 0 calc(var(--gap)*var(--u)*.6px)}
+.t{font-size:calc(var(--sz)*var(--u)*1.6px);font-weight:700;margin-bottom:calc(var(--gap)*var(--u)*3px)}
+.sp{height:calc(var(--sz)*var(--u)*1px)}
+body.display{background:transparent}
+body.display .stage{position:fixed;inset:0}
+/* ---- control ---- */
+.wrap{max-width:1100px;margin:0 auto;padding:20px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:820px){.wrap{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--bd);border-radius:12px;padding:16px}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:14px;margin:0 0 10px}
+.sub{color:var(--mu);font-size:13px;margin:0 0 14px}
+label{display:block;font-size:12px;color:var(--mu);margin:10px 0 4px}
+textarea,input[type=text],select{width:100%;padding:8px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit;font-size:14px}
+textarea{height:300px;resize:vertical;line-height:1.5}
+input[type=range]{width:100%}
+input[type=color]{width:48px;height:32px;border:1px solid var(--bd);border-radius:6px;padding:2px;background:var(--bg)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row>*{flex:1}
+button{padding:9px 14px;border:1px solid var(--bd);border-radius:8px;background:var(--panel);color:var(--tx);font:inherit;font-size:14px;cursor:pointer}
+button.p{background:var(--ac);border-color:var(--ac);color:#fff}
+.prev{aspect-ratio:16/9;border-radius:10px;border:1px solid var(--bd);background-color:#8a8a8a;background-image:linear-gradient(45deg,#777 25%,transparent 25%,transparent 75%,#777 75%),linear-gradient(45deg,#777 25%,transparent 25%,transparent 75%,#777 75%);background-size:20px 20px;background-position:0 0,10px 10px}
+.hint{font-size:12px;color:var(--mu);line-height:1.6;margin-top:10px}
+.chip{display:inline-block;border:1px solid var(--bd);border-radius:14px;padding:2px 8px;margin:2px;font-size:12px}.chip a{cursor:pointer;color:var(--mu)}
+.ok{color:var(--ac);font-size:12px;min-height:16px;margin-top:6px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(function(){
+var KEY='creditroll.state.v1';
+var isDisplay=/[?&]display\b/.test(location.search)||location.hash==='#display';
+var ch=('BroadcastChannel' in window)?new BroadcastChannel('creditroll'):null;
+var DEF={title:'STAFF',text:'# 企画\n山田 太郎\n\n# 出演\n佐藤 花子\n鈴木 一郎\n\n# SPECIAL THANKS\n視聴者のみなさん',speed:80,size:56,gap:24,color:'#ffffff',font:'sans-serif',align:'center',outline:true,loop:true,play:true,rs:0,t:0,channel:'',chat:false,cmd:'!credit',on:{chat:true,cmd:true,sub:true,bits:true,raid:true,follow:false,rank:false},tg:{},rn:10};
+function load(){try{var s=JSON.parse(localStorage.getItem(KEY));return s?Object.assign({},DEF,s):null}catch(e){return null}}
+var H=new URLSearchParams(location.hash.slice(1)),OA=H.get('access_token');
+var TOPIC=(function(){var m=location.search.match(/[?&]r=([\w-]+)/),q=m?m[1]:H.get('state');if(q&&/^[\w-]+$/.test(q))return q;var rnd='cr-'+Math.random().toString(36).slice(2,12)+Math.random().toString(36).slice(2,8);try{var t=localStorage.getItem('creditroll.topic');if(!t){t=rnd;localStorage.setItem('creditroll.topic',t)}return t}catch(e){return rnd}})();
+var RELAY='https://ntfy.sh/'+TOPIC,pushTimer=null,onStatus=function(){};
+function push(s){
+  clearTimeout(pushTimer);
+  pushTimer=setTimeout(function(){
+    var b=JSON.stringify(s);
+    if(new Blob([b]).size>3900){onStatus('文字数が多すぎて送信できません（日本語で約1,200文字まで）',1);return}
+    fetch(RELAY,{method:'POST',body:b}).then(function(r){onStatus(r.ok?'送信OK '+new Date().toLocaleTimeString():'送信失敗 ('+r.status+')',!r.ok)}).catch(function(){onStatus('送信失敗：ネット接続を確認してください',1)});
+  },250);
+}
+function save(s){s.t=Date.now();try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}if(ch)ch.postMessage(s);push(s)}
+
+function Roll(box){
+  var col=document.createElement('div');col.className='col';box.appendChild(col);
+  var xr=[],s=null,y=0,h=0,tok=null,last=performance.now();
+  function add(c,t){var d=document.createElement('div');d.className=c;d.textContent=t;col.appendChild(d)}
+  function build(){
+    col.textContent='';
+    if(s.title.trim())add('t',s.title.trim());
+    var it=s.text.split('\n').map(function(l){l=l.trim();return!l?['sp','']:l.indexOf('# ')===0?['h',l.slice(2)]:['n',l]});
+    var hs=Object.create(null),ins=Object.create(null),tail=[];
+    it.forEach(function(x){if(x[0]==='h')hs[x[1]]=1});
+    xr.forEach(function(g){if(g[2]&&hs[g[2]])(ins[g[2]]=ins[g[2]]||[]).push(g);else tail.push(g)});
+    var out=[],sps=[],cur=null;
+    function fin(){
+      if(cur!==null&&ins[cur]){ins[cur].forEach(function(g){g[1].forEach(function(n){out.push(['n',n])})});delete ins[cur]}
+      out=out.concat(sps);sps=[];
+    }
+    it.forEach(function(x){
+      if(x[0]==='sp'){sps.push(x);return}
+      if(x[0]==='h'){fin();cur=x[1];out.push(x);return}
+      out=out.concat(sps);sps=[];out.push(x);
+    });
+    fin();
+    tail.forEach(function(g){out.push(['h',g[0]]);g[1].forEach(function(n){out.push(['n',n])})});
+    out.forEach(function(x){add(x[0],x[1])});
+  }
+  function setX(a){xr=(Array.isArray(a)?a:[]).filter(function(g){return Array.isArray(g)&&Array.isArray(g[1])});if(s)build()}
+  function apply(ns){
+    s=ns;
+    var st=box.style;
+    st.setProperty('--c',s.color);st.setProperty('--f',s.font);st.setProperty('--al',s.align);
+    st.setProperty('--sz',s.size);st.setProperty('--gap',s.gap);
+    st.setProperty('--sh',s.outline?'0 0 4px #000,0 0 8px #000,2px 2px 6px rgba(0,0,0,.8)':'none');
+    col.style.cssText='';
+    build();
+    if(tok!==s.rs){tok=s.rs;y=box.clientHeight}
+  }
+  function frame(now){
+    var dt=Math.min((now-last)/1000,.1);last=now;
+    if(s){
+      var H=box.clientHeight,u=H/1080;
+      box.style.setProperty('--u',u);
+      h=col.offsetHeight;
+      if(s.play){
+        y-=s.speed*u*dt;
+        if(y+h<0){y=s.loop?H:-h-1}
+      }
+      col.style.transform='translateY('+y+'px)';
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  return{apply:apply,setX:setX};
+}
+
+var app=document.getElementById('app');
+
+if(isDisplay){
+  document.body.className='display';
+  var stage=document.createElement('div');stage.className='stage';app.appendChild(stage);
+  var roll=Roll(stage),cur=load()||DEF;roll.apply(cur);
+  function recv(s){if(s&&s.t>=cur.t&&JSON.stringify(s)!==JSON.stringify(cur)){cur=Object.assign({},DEF,s);roll.apply(cur)}}
+  if(ch)ch.onmessage=function(e){recv(e.data)};
+  window.addEventListener('storage',function(e){if(e.key===KEY)recv(load())});
+  setInterval(function(){recv(load())},1000);
+  function listen(tp,fn){try{var es=new EventSource('https://ntfy.sh/'+tp+'/sse?since=all');es.onmessage=function(e){try{var m=JSON.parse(e.data);if(m.event==='message')fn(JSON.parse(m.message))}catch(x){}}}catch(e){}}
+  listen(TOPIC,recv);
+  var xt0=0;listen(TOPIC+'-x',function(m){if(m&&m.t>=xt0){xt0=m.t;roll.setX(m.x)}});
+}else{
+  var s=load()||Object.assign({},DEF);
+  var base=location.href.split(/[?#]/)[0];
+  app.innerHTML=
+  '<div class="wrap">'+
+  '<div class="card"><h1>エンドロールメーカー</h1><p class="sub">名前を入力すると、背景透過のエンドロールがリアルタイムで流れます。</p>'+
+  '<label>タイトル（空欄で非表示）</label><input type="text" id="title">'+
+  '<label>名前リスト（1行に1名／空行で間隔／「# 」で始まる行は見出し）</label><textarea id="text"></textarea>'+
+  '<div class="row" style="margin-top:12px"><button class="p" id="play"></button><button id="restart">最初から</button></div></div>'+
+  '<div><div class="card"><h2>プレビュー（市松模様＝透過部分）</h2><div class="prev"><div class="stage" id="pv"></div></div>'+
+  '<label>流れる速さ <span id="vs"></span></label><input type="range" id="speed" min="10" max="300">'+
+  '<label>文字サイズ <span id="vz"></span></label><input type="range" id="size" min="20" max="140">'+
+  '<label>行間 <span id="vg"></span></label><input type="range" id="gap" min="0" max="100">'+
+  '<div class="row"><div><label>文字色</label><input type="color" id="color"></div>'+
+  '<div><label>配置</label><select id="align"><option value="center">中央</option><option value="left">左</option><option value="right">右</option></select></div>'+
+  '<div><label>フォント</label><select id="font"><option value="sans-serif">ゴシック</option><option value="serif">明朝</option><option value="monospace">等幅</option><option value="cursive">手書き風</option></select></div></div>'+
+  '<div class="row" style="margin-top:10px"><label style="margin:0"><input type="checkbox" id="outline"> 縁取り（影）</label><label style="margin:0"><input type="checkbox" id="loop"> ループ再生</label></div></div>'+
+  '<div class="card" style="margin-top:16px"><h2>OBS用URL</h2>'+
+  '<label>① 表示用（OBSのブラウザソースに貼る）</label><input type="text" id="url" readonly>'+
+  '<div class="row" style="margin-top:8px"><button class="p" id="copy">表示用URLをコピー</button></div><div class="ok" id="msg"></div>'+
+  '<label>② 操作用（OBSのカスタムブラウザドックに貼る）</label><input type="text" id="url2" readonly>'+
+  '<div class="row" style="margin-top:8px"><button id="copy2">操作用URLをコピー</button></div>'+
+  '<div class="ok" id="st"></div>'+
+  '<div class="hint">編集内容はインターネット経由（ntfy.sh）で表示側に届きます。URL末尾の ?r=… は他人に推測されにくい合言葉です。共有しないでください。</div></div>'+
+  '<div class="card" style="margin-top:16px"><h2>Twitch連携</h2>'+
+  '<label>チャンネル名</label><div class="row"><input type="text" id="ch" placeholder="your_channel"><label style="margin:0;flex:none"><input type="checkbox" id="chon"> 接続する</label></div><div class="ok" id="cs"></div>'+
+  '<label>名簿に入れる対象と、追加先の見出し（#）</label><div id="srcs"></div><label>ランキングの表示人数</label><input type="number" id="rn" min="1" max="50">'+
+  '<label>参加コマンド（例：!credit 表示したい名前）</label><input type="text" id="cmd">'+
+  '<label>フォロー取得用 Client ID（フォローを使う場合のみ）</label><input type="text" id="cid">'+
+  '<label>Twitchアプリに登録するOAuthリダイレクトURL</label><input type="text" id="ru" readonly>'+
+  '<div class="row" style="margin-top:8px"><button id="login">Twitchでログイン（フォロー用）</button></div><div class="ok" id="fs"></div>'+
+  '<h2 style="margin-top:14px">集まった名簿（×で削除）</h2><div id="ros"></div><div class="row" style="margin-top:8px"><button id="clr">名簿を全消去</button></div>'+
+  '<div class="hint">・チャット／サブスク／Bits／レイドはログイン不要で、チャンネル名だけで読み取れます。<br>・名簿は操作画面が集めて表示側に送ります。操作画面は1か所だけ開いておいてください。<br>・追加先は「# 見出し」の一覧から選べます（その見出しのグループの最後に追加。見出しが見つからない場合は末尾に新しい見出しを作ります）。<br>・コメントランキングは発言回数の多い順です。<br>・×で消した人は、以降追加されません（荒らし対策）。<br>・フォローだけはTwitchログイン（配信者本人）が必要で、ログインは数時間で切れます。</div></div>'+
+  '</div></div>';
+  var $=function(i){return document.getElementById(i)};
+  var pv=Roll($('pv'));
+  function paint(){
+    $('title').value=s.title;$('text').value=s.text;
+    ['speed','size','gap'].forEach(function(k){$(k).value=s[k]});
+    $('color').value=s.color;$('align').value=s.align;$('font').value=s.font;
+    $('outline').checked=s.outline;$('loop').checked=s.loop;
+    labels();$('play').textContent=s.play?'一時停止':'再生';
+  }
+  function labels(){$('vs').textContent=s.speed;$('vz').textContent=s.size;$('vg').textContent=s.gap}
+  function commit(){labels();$('play').textContent=s.play?'一時停止':'再生';save(s);pv.apply(s)}
+  paint();pv.apply(s);save(s);
+  $('url').value=base+'?display&r='+TOPIC;$('url2').value=base+'?r='+TOPIC;
+  onStatus=function(t,bad){var e=$('st');e.textContent=t;e.style.color=bad?'#d33':''};push(s);
+  $('title').oninput=function(){s.title=this.value;commit()};
+  $('text').oninput=function(){s.text=this.value;commit();fillT()};
+  ['speed','size','gap'].forEach(function(k){$(k).oninput=function(){s[k]=+this.value;commit()}});
+  ['color','align','font'].forEach(function(k){$(k).oninput=function(){s[k]=this.value;commit()}});
+  $('outline').onchange=function(){s.outline=this.checked;commit()};
+  $('loop').onchange=function(){s.loop=this.checked;commit()};
+  $('play').onclick=function(){s.play=!s.play;commit()};
+  $('restart').onclick=function(){s.rs++;s.play=true;commit()};
+  function cp(id){
+    var u=$(id);u.select();
+    var done=function(){$('msg').textContent='コピーしました'};
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(u.value).then(done,function(){document.execCommand('copy');done()});
+    else{document.execCommand('copy');done()}
+  }
+  $('copy').onclick=function(){cp('url')};$('copy2').onclick=function(){cp('url2')};
+
+  /* ---- Twitch ---- */
+  var RK='creditroll.roster.v1',TK='creditroll.twitch.v1';
+  var SEC=[['follow','新規フォロー'],['sub','サブスクライバー'],['bits','ビッツ'],['raid','レイド'],['cmd','参加者'],['rank','コメントランキング'],['chat','視聴者のみなさん']];
+  var PRI=['cmd','sub','bits','raid','follow','chat'],BOTS=['nightbot','streamelements','streamlabs','moobot','fossabot','wizebot'];
+  function lj(k){try{return JSON.parse(localStorage.getItem(k))||{}}catch(e){return{}}}
+  function sj(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+  function esc(x){return x.replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  var R=lj(RK),tw=lj(TK),xt=null,lastX='';
+  R.ban=R.ban||BOTS.slice();R.cnt=R.cnt||{};s.tg=s.tg||{};s.rn=s.rn||10;SEC.forEach(function(x){R[x[0]]=R[x[0]]||[]});
+  function cs(x){$('cs').textContent=x}
+  function fs(x,b){var e=$('fs');e.textContent=x;e.style.color=b?'#d33':''}
+  function chn(){return(s.channel||'').trim().toLowerCase().replace(/^#/,'')}
+  function secs(){
+    var seen={},vis={},o=[];
+    PRI.forEach(function(k){vis[k]=R[k].filter(function(e){if(seen[e.k])return false;seen[e.k]=1;return true})});
+    vis.rank=s.on.rank?lst('rank'):[];
+    SEC.forEach(function(x){var n=vis[x[0]].map(function(e){return e.n});if(n.length)o.push([x[1],n,s.tg[x[0]]||''])});
+    return o;
+  }
+  function lst(sec){
+    if(sec!=='rank')return R[sec];
+    var a=[];
+    for(var k in R.cnt){if(R.ban.indexOf(k)<0&&k!==chn())a.push({k:k,n:R.cnt[k][0],c:R.cnt[k][1]})}
+    a.sort(function(x,y){return y.c-x.c||(x.n<y.n?-1:1)});
+    return a.slice(0,Math.max(1,+s.rn||10)).map(function(e,i){return{k:e.k,n:(i+1)+'位 '+e.n+'（'+e.c+'回）'}});
+  }
+  function cnt(lg,nm){
+    if(R.ban.indexOf(lg)>=0||lg===chn())return;
+    var c=Object.prototype.hasOwnProperty.call(R.cnt,lg)?R.cnt[lg]:null;
+    R.cnt[lg]=[nm.slice(0,40),(c?c[1]:0)+1];
+    rosterChanged(1);
+  }
+  function pushX(){
+    var x=secs(),b,cut=0,key=JSON.stringify(x);
+    if(key===lastX)return;
+    for(;;){
+      b=JSON.stringify({t:Date.now(),x:x});
+      if(new Blob([b]).size<=3900)break;
+      x.reduce(function(m,a){return a[1].length>m[1].length?a:m})[1].shift();cut++;
+    }
+    fetch(RELAY+'-x',{method:'POST',body:b}).then(function(r){if(r.ok)lastX=key;onStatus(r.ok?(cut?'名簿が多いため古い'+cut+'名は表示から省略中':'送信OK '+new Date().toLocaleTimeString()):'送信失敗 ('+r.status+')',!r.ok||cut>0)}).catch(function(){onStatus('送信失敗：ネット接続を確認してください',1)});
+  }
+  function paintR(){
+    var h='';
+    SEC.forEach(function(x){
+      var a=lst(x[0]);if(!a.length)return;
+      h+='<div class="hint" style="margin:8px 0 4px"><b>'+x[1]+'</b>（'+a.length+'）</div>';
+      a.forEach(function(e,i){h+='<span class="chip">'+esc(e.n)+' <a data-s="'+x[0]+'" data-i="'+i+'">×</a></span>'});
+    });
+    $('ros').innerHTML=h||'<div class="hint">まだ誰もいません</div>';
+  }
+  function flushR(){xt=null;sj(RK,R);paintR();pv.setX(secs());pushX()}
+  function rosterChanged(slow){
+    if(slow){if(!xt)xt=setTimeout(flushR,6000);return}
+    clearTimeout(xt);xt=setTimeout(flushR,300);
+  }
+  function addR(sec,login,name){
+    login=(login||'').toLowerCase();name=(name||'').replace(/[\r\n]/g,' ').trim().slice(0,40);
+    if(!login||!name||!s.on[sec]||R.ban.indexOf(login)>=0||login===chn())return;
+    var a=R[sec],i=-1;a.forEach(function(e,j){if(e.k===login)i=j});
+    if(i>=0){if(a[i].n===name)return;a[i].n=name}else a.push({k:login,n:name});
+    rosterChanged();
+  }
+  $('ros').onclick=function(e){
+    var d=e.target.dataset;if(!d||d.s==null)return;
+    var k=lst(d.s)[d.i].k;R.ban.push(k);delete R.cnt[k];
+    SEC.forEach(function(x){R[x[0]]=R[x[0]].filter(function(q){return q.k!==k})});
+    rosterChanged();
+  };
+  var armed=0;
+  $('clr').onclick=function(){
+    var b=this;
+    if(!armed){armed=1;b.textContent='もう一度押すと全消去（除外もリセット）';setTimeout(function(){armed=0;b.textContent='名簿を全消去'},3000);return}
+    armed=0;b.textContent='名簿を全消去';
+    SEC.forEach(function(x){R[x[0]]=[]});R.ban=BOTS.slice();R.cnt={};rosterChanged();
+  };
+
+  /* chat (IRC, anonymous) */
+  function tg(x){var o={};(x||'').split(';').forEach(function(p){var i=p.indexOf('=');if(i>0)o[p.slice(0,i)]=p.slice(i+1).replace(/\\s/g,' ').replace(/\\:/g,';').replace(/\\\\/g,'\\')});return o}
+  var ws,rt,nick='justinfan'+(Math.random()*1e6|0);
+  function line(l){
+    if(!l)return;
+    if(l.indexOf('PING')===0){ws.send('PONG :tmi.twitch.tv');return}
+    var m=l.match(/^@(\S+) :([^!\s]+)![^ ]* PRIVMSG #\S+ :(.*)$/);
+    if(m){
+      var t=tg(m[1]),lg=m[2].toLowerCase(),nm=t['display-name']||m[2],w=m[3].trim(),c=(s.cmd||'').trim().toLowerCase();
+      if(+t.bits>0)addR('bits',lg,nm);
+      cnt(lg,nm);
+      if(c&&w.toLowerCase().indexOf(c)===0&&(w.length===c.length||/\s/.test(w.charAt(c.length))))addR('cmd',lg,w.slice(c.length).trim()||nm);
+      addR('chat',lg,nm);return;
+    }
+    m=l.match(/^@(\S+) :\S+ USERNOTICE #/);
+    if(m){
+      var u=tg(m[1]),id=u['msg-id'],ul=u.login,un=u['display-name']||ul;
+      if(id==='sub'||id==='resub'||id==='subgift'||id==='submysterygift')addR('sub',ul,un);
+      if(id==='subgift')addR('sub',u['msg-param-recipient-user-name'],u['msg-param-recipient-display-name']);
+      if(id==='raid')addR('raid',ul,un);
+      return;
+    }
+    if(/ (JOIN|ROOMSTATE) #/.test(l))cs('チャット：接続OK #'+chn());
+  }
+  function chat(){
+    clearTimeout(rt);if(ws){ws.onclose=null;ws.close();ws=null}
+    var c=chn();if(!s.chat||!c){cs('チャット：停止中');return}
+    cs('チャット：接続中…');
+    ws=new WebSocket('wss://irc-ws.chat.twitch.tv:443');
+    ws.onopen=function(){ws.send('CAP REQ :twitch.tv/tags twitch.tv/commands');ws.send('PASS SCHMOOPIIE');ws.send('NICK '+nick);ws.send('JOIN #'+c)};
+    ws.onmessage=function(e){e.data.split('\r\n').forEach(function(l){line(l)})};
+    ws.onclose=function(){cs('チャット：切断。再接続します…');rt=setTimeout(chat,5000)};
+  }
+
+  /* follow (EventSub WebSocket, needs login) */
+  var es2,ert;
+  function stopF(){clearTimeout(ert);if(es2){es2.onclose=null;es2.close();es2=null}}
+  function fol(){
+    stopF();
+    if(!s.on.follow){fs(tw.tok?'フォロー：オフ':'');return}
+    if(!tw.tok||!tw.uid){fs('フォロー：未ログイン（Twitchでログインしてください）',1);return}
+    es2=new WebSocket('wss://eventsub.wss.twitch.tv/ws');
+    es2.onmessage=function(e){
+      var m=JSON.parse(e.data),ty=m.metadata.message_type;
+      if(ty==='session_welcome')subF(m.payload.session.id);
+      else if(ty==='notification'){var ev=m.payload.event;addR('follow',ev.user_login,ev.user_name)}
+      else if(ty==='session_reconnect')fol();
+    };
+    es2.onclose=function(){ert=setTimeout(fol,5000)};
+  }
+  function subF(id){
+    fetch('https://api.twitch.tv/helix/eventsub/subscriptions',{method:'POST',headers:{'Client-Id':tw.cid,'Authorization':'Bearer '+tw.tok,'Content-Type':'application/json'},
+      body:JSON.stringify({type:'channel.follow',version:'2',condition:{broadcaster_user_id:tw.uid,moderator_user_id:tw.uid},transport:{method:'websocket',session_id:id}})
+    }).then(function(r){
+      if(r.status===401){tw.tok='';sj(TK,tw);stopF();fs('フォロー：ログイン期限切れ。再ログインしてください',1);return}
+      fs(r.ok?'フォロー：受信中（'+tw.login+'）':'フォロー：登録失敗 ('+r.status+')',!r.ok);
+    }).catch(function(){fs('フォロー：接続失敗',1)});
+  }
+  $('login').onclick=function(){
+    tw.cid=$('cid').value.trim();sj(TK,tw);
+    if(!tw.cid){fs('Client IDを入力してください',1);return}
+    location.href='https://id.twitch.tv/oauth2/authorize?client_id='+encodeURIComponent(tw.cid)+'&redirect_uri='+encodeURIComponent(base)+'&response_type=token&scope='+encodeURIComponent('moderator:read:followers')+'&state='+TOPIC+'&force_verify=true';
+  };
+
+  /* UI init */
+  $('srcs').innerHTML=SEC.map(function(x){return'<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><label style="display:inline-flex;gap:4px;margin:0;align-items:center;flex:none;min-width:150px"><input type="checkbox" data-k="'+x[0]+'"'+(s.on[x[0]]?' checked':'')+'>'+x[1]+'</label><select data-t="'+x[0]+'" style="flex:1;min-width:0"></select></div>'}).join('');
+  var hk=null;
+  function fillT(){
+    var H2=[];
+    s.text.split('\n').forEach(function(l){l=l.trim();if(l.indexOf('# ')===0&&H2.indexOf(l.slice(2))<0)H2.push(l.slice(2))});
+    var key=H2.join('\n');if(key===hk)return;hk=key;
+    [].forEach.call(document.querySelectorAll('[data-t]'),function(sel){
+      var v=s.tg[sel.dataset.t]||'';sel.textContent='';
+      var o=document.createElement('option');o.value='';o.textContent='末尾に新しい見出しで追加';sel.appendChild(o);
+      H2.forEach(function(h){var q=document.createElement('option');q.value=h;q.textContent='# '+h;sel.appendChild(q)});
+      sel.value=H2.indexOf(v)<0?'':v;
+    });
+  }
+  $('srcs').onchange=function(e){
+    var d=e.target.dataset;
+    if(d.k){s.on[d.k]=e.target.checked;commit();if(d.k==='follow')fol();if(d.k==='rank')rosterChanged()}
+    else if(d.t){s.tg[d.t]=e.target.value;commit();rosterChanged()}
+  };
+  $('ch').value=s.channel;$('chon').checked=s.chat;$('cmd').value=s.cmd;$('cid').value=tw.cid||'';$('ru').value=base;
+  $('ch').onchange=function(){s.channel=this.value.trim();commit();chat()};
+  $('chon').onchange=function(){s.chat=this.checked;commit();chat()};
+  $('cmd').oninput=function(){s.cmd=this.value;commit()};
+  $('rn').value=s.rn;$('rn').oninput=function(){s.rn=Math.max(1,Math.min(50,+this.value||10));commit();rosterChanged()};
+  fillT();paintR();pv.setX(secs());pushX();chat();
+  if(OA&&tw.cid){
+    tw.tok=OA;sj(TK,tw);history.replaceState(null,'',base+'?r='+TOPIC);
+    fetch('https://api.twitch.tv/helix/users',{headers:{'Client-Id':tw.cid,'Authorization':'Bearer '+OA}}).then(function(r){return r.json()}).then(function(d){
+      var u=d.data[0];tw.uid=u.id;tw.login=u.login;sj(TK,tw);
+      s.on.follow=true;document.querySelector('[data-k=follow]').checked=true;
+      if(!s.channel){s.channel=u.login;$('ch').value=u.login;chat()}
+      commit();fol();
+    }).catch(function(){fs('ログイン情報の取得に失敗しました',1)});
+  }else fol();
+}
+})();
+</script>
+</body>
+</html>
